@@ -7,11 +7,28 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
+from fastapi.routing import APIRoute
 
 from app.schemas import ActionPayload, ActionResult, EntryPayload, PageResult
 from app.services import service_for
 
-router = APIRouter(prefix="/api", tags=["业务资源"])
+# 由专用路由接管的前缀，通用 /api/{module} 动态路由不得抢先匹配。
+RESERVED_PREFIXES = ("equipment-return", "cross", "health", "overview")
+
+
+class ReservedPrefixAwareRoute(APIRoute):
+    """通用动态路由遇到专用前缀时主动让位，使请求继续匹配后续专用路由。"""
+
+    def matches(self, scope):
+        raw_path = scope.get("root_path", "") + scope.get("path", "")
+        segments = [part for part in raw_path.split("/") if part]
+        # /api/{module}/... 中第二个路径段即 module
+        if len(segments) >= 2 and segments[0] == "api" and segments[1] in RESERVED_PREFIXES:
+            return None, None
+        return super().matches(scope)
+
+
+router = APIRouter(prefix="/api", tags=["业务资源"], route_class=ReservedPrefixAwareRoute)
 
 
 def require_service(module: str):
@@ -94,5 +111,6 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
 def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
     service = require_service(module)
-    entry, message = service.run_action(entry_id, payload.action.strip())
+    context = payload.model_dump(exclude={"action", "remark"}, exclude_none=True)
+    entry, message = service.run_action(entry_id, payload.action.strip(), context)
     return ActionResult(ok=entry is not None, message=message, entry=entry)

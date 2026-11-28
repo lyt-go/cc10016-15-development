@@ -77,5 +77,33 @@ npm run dev
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
 
+## 回库交接（装备归还 × 追踪设备回收）
+
+装备归还与追踪设备回收共享同一张**回库交接凭据**（`app/services/equipment_return.py`），
+把现场实物回收、装备端归还申请、库管拒收/验收和下一班受理串成一条可审计链路，
+前端入口为侧边栏「回库交接」（`/equipment-return`）。
+
+凭据状态机：`待现场回收 → 待库管验收 / 拒收待处理 → 已入库`，现场重新送验时
+原凭据置为 `已重新送验` 并生成继承原实物回收事实的新凭据。
+
+接口前缀 `/api/equipment-return`：
+
+| 接口 | 说明 |
+| --- | --- |
+| `POST /vouchers` | 登记回库交接凭据（同一设备只允许一张未关闭凭据） |
+| `POST /vouchers/{no}/return-application` | 装备端归还申请（第二份在途回执，核对同一凭据） |
+| `POST /vouchers/{no}/field-recovery` | 现场实物回收确认（仅原领用组，重复投递幂等、不加库存） |
+| `POST /vouchers/{no}/backfill-recovery` | 库管凭已发生的回收事实补办，不重复增加库存 |
+| `POST /vouchers/{no}/reject` / `close-rejection` | 缺损拒收 / 现场回收完成后关闭拒收（损坏标记保留） |
+| `POST /vouchers/{no}/accept` | 库管验收入库，首次验收库存只增加一次，重复投递幂等 |
+| `POST /vouchers/{no}/resubmit` | 现场端重新送验，新凭据留存原实物回收事实 |
+| `GET /next-shift-intake` | 下一班受理入口（拒收未解除/未回收的凭据不发放） |
+| `GET /stock-snapshot` | 装备库库存、回收端状态与凭据计数快照 |
+
+通用动作接口也接入了交接守卫：`tracking_device` 的「回收设备」必须携带
+`voucher_no`/`team` 并核对凭据；`equipment_mgmt` 的「确认领用」在设备尚在野外或
+拒收未解除时拒绝出库（无凭据的旧领用沿用原有验收归属），「归还登记」自动关联凭据
+形成装备端在途回执。
+
 领域：应用开发
 子方向：web前端/全栈开发

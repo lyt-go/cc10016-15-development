@@ -29,3 +29,27 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    # 跨模块回库交接上下文：追踪设备回收/装备归还时携带回库交接凭据等信息。
+    voucher_no: str | None = None
+    device_code: str | None = None
+    team: str | None = None
+    actor: str | None = None
+    reason: str | None = None
+    note: str | None = None
+    equipment_id: int | None = None
+
+
+class VoucherCreatePayload(BaseModel):
+    device_code: str
+    team: str
+    equipment_id: int | None = None
+    actor: str | None = None
+    note: str | None = None
+
+
+class VoucherActionPayload(BaseModel):
+    actor: str | None = None
+    team: str | None = None
+    reason: str | None = None
+    note: str | None = None
+    device_code: str | None = None
